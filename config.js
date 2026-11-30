@@ -3,7 +3,7 @@
    apiKey und appId: nur nötig, wenn mehrere Personen gemeinsame Daten nutzen (Google-Dateiauswahl).
    appId ist die Projektnummer aus der Google Cloud Console. */
 window.HB_CONFIG={
-  clientId:'',
+  clientId:'370002366645-128c26908ahpftdp2ucmf3s8ofm30qa4.apps.googleusercontent.com',
   apiKey:'',
   appId:''
 };
