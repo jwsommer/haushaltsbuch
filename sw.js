@@ -1,5 +1,5 @@
 /* Offline-Betrieb: App-Dateien werden auf dem Gerät zwischengespeichert. */
-const VERSION='hb-1.2.0';
+const VERSION='hb-1.2.1';
 const SHELL=['./','index.html','app.js','store.js','config.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()));

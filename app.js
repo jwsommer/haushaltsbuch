@@ -562,7 +562,7 @@ function renderSettings(){
   <div class="pbtns"><button class="add" data-act="bk-save">Jetzt sichern</button>${sh||pk?`<button class="ghost" data-act="bk-dl">Nur herunterladen</button>`:''}</div>
   <h3>Laden</h3>
   <p class="muted">Nur nötig, wenn Daten verloren gingen oder du ein neues Gerät hast. Wähle die neueste Sicherungsdatei, zum Beispiel aus Google Drive. Sie wird mit den Daten auf diesem Gerät zusammengeführt.</p>
-  <div class="pbtns"><label class="ghost camlab">Sicherung laden<input type="file" accept="application/json,.json,text/plain" id="impfile"></label></div>
+  <div class="pbtns"><label class="ghost camlab">Sicherung laden<input type="file" id="impfile"></label></div>
 `;
   if(installEvt)h+=`<h3>App installieren</h3><div class="pbtns"><button class="add" data-act="install">Auf diesem Gerät installieren</button></div>`;
   else if(!matchMedia('(display-mode: standalone)').matches)h+=`<h3>App installieren</h3><p class="muted">iPhone/iPad: in Safari auf „Teilen“ und dann „Zum Home-Bildschirm“. Android: im Chrome-Menü (⋮) „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p>`;
@@ -586,7 +586,7 @@ document.addEventListener('change',async e=>{
   if(e.target.id!=='impfile')return;const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
   try{const j=JSON.parse(await f.text());if(!j||!j.cols)throw 0;const m=Store.merge(j);loadAll();render();renderSync();
     flash(m.local?'Sicherung geladen und zusammengeführt':'Alles war schon aktuell')}
-  catch(err){flash('Diese Datei ist keine Sicherung vom Haushaltsbuch.')}
+  catch(err){flash('Diese Datei ist keine Sicherung vom Haushaltsbuch ('+(f.name||'ohne Name')+').')}
 });
 $('setdlg').addEventListener('click',e=>{if(e.target===$('setdlg'))$('setdlg').close()});
 
