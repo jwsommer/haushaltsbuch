@@ -5,7 +5,7 @@ Eigenständige Web-App (PWA), gedacht für ein Android-Tablet:
 - **Zettel**: Einkaufslisten je Geschäft, Kategorien, Mengen, Auswahlmodus, „Liste zurücksetzen“
 - **Einkäufe**: von Hand erfassen (Betrag, Datum, Geschäft, Kategorie, Notiz)
 - **Wohnung, Haushalt, Auto**: Ausgaben und feste Monatskosten
-- **Haushaltsbuch**: Jahresübersicht über alle Bereiche
+- **Haushaltsbuch**: Jahresübersicht über alle Bereiche, mit Liniendiagramm der aufsummierten Ausgaben (laufendes Jahr gegen Vorjahr)
 
 ## Daten
 

@@ -505,6 +505,7 @@ function renderBook(){
     <div class="legend">${rows.filter(r=>byM[r.k].some(v=>v)).map(r=>`<span><i style="background:${r.c}"></i>${r.n}</span>`).join('')}</div>
     <div class="mchart">${mt.map((v,i)=>`<button class="mc${v?'':' zero'}" data-act="bmonth" data-m="${i}" aria-label="${MONTHS[i]}: ${eur(v)}"><span class="mv2">${v?EUR0.format(v/100).replace(/\s?€/,''):''}</span><span class="mstack" style="height:${(v/max*100).toFixed(1)}%">${rows.map(r=>byM[r.k][i]?`<i style="flex:${byM[r.k][i]};background:${r.c}"></i>`:'').reverse().join('')}</span><span class="ml">${MSHORT[i]}</span></button>`).join('')}</div>
     <p class="hint">Tippe auf einen Monat, um die Einkäufe dieses Monats zu sehen.</p>
+    ${compareBlock(Y,prevY)}
     <h3>Je Bereich</h3><div class="bars">${areaTotals.map(([n,v,c])=>`<div class="brow"><span class="bn">${esc(n)}</span><span class="bt"><i style="width:${(v/Math.max(...areaTotals.map(x=>x[1]))*100).toFixed(1)}%;background:${c}"></i></span><span class="bv">${eur(v)}</span><span class="bp">${Math.round(v/total*100)} %</span></div>`).join('')}</div>
     ${pt?`<h3>Einkäufe je Geschäft</h3>${bars(sumBy(plist,shopName),pt)}`:''}
     ${pt&&cats.length&&(cats.length>1||cats[0][0]!=='Ohne Kategorie')?`<h3>Einkäufe je Kategorie</h3>${bars(cats,pt)}`:''}
@@ -512,6 +513,49 @@ function renderBook(){
     <h3>Monatsübersicht</h3>
     <div class="scroll"><table class="mtab"><thead><tr><th>Monat</th>${rows.map(r=>`<th>${r.n==='Einkäufe'?'Eink.':r.n==='Haushalt'?'Haush.':r.n==='Wohnung'?'Wohn.':r.n}</th>`).join('')}<th>Summe</th></tr></thead><tbody>${mt.map((v,i)=>`<tr class="${v?'':'zero'}"><td>${MSHORT[i]}</td>${rows.map(r=>`<td>${byM[r.k][i]?EUR0.format(byM[r.k][i]/100).replace(/\s?€/,''):'–'}</td>`).join('')}<td><b>${v?EUR0.format(v/100):'–'}</b></td></tr>`).join('')}</tbody><tfoot><tr><td>Gesamt</td>${rows.map(r=>`<td>${EUR0.format(byM[r.k].reduce((s,x)=>s+x,0)/100).replace(/\s?€/,'')}</td>`).join('')}<td>${EUR0.format(total/100)}</td></tr></tfoot></table></div>
     <p class="hint">Beträge in der Tabelle auf volle Euro gerundet.</p>`;
+}
+
+/* ---------- Jahresvergleich: aufsummierte Monatsausgaben, laufendes Jahr gegen Vorjahr ---------- */
+function yearMonths(Y){
+  const m=Array(12).fill(0);
+  for(const p of purchases)if(String(p.date).slice(0,4)===Y){const i=+String(p.date).slice(5,7)-1;if(i>=0&&i<12)m[i]+=p.amount||0}
+  for(const k of AREA_KEYS)for(let i=0;i<12;i++)m[i]+=areaMonth(k,Y+'-'+pad(i+1)).reduce((s,x)=>s+(x.amount||0),0);
+  return m;
+}
+function cumYear(Y){
+  const now=today(),cy=+now.slice(0,4),cm=+now.slice(5,7),y=+Y;
+  const upTo=y<cy?12:y===cy?cm:0,m=yearMonths(Y);let sum=0;
+  return m.map((v,i)=>i<upTo?(sum+=v):null);
+}
+function niceMax(v){const e=Math.pow(10,Math.floor(Math.log10(Math.max(v,1))));for(const f of [1,2,2.5,5,10])if(f*e>=v)return f*e;return 10*e}
+function compareBlock(Y,P){
+  const cur=cumYear(Y),prv=cumYear(P);
+  const lastC=cur.reduce((a,v,i)=>v===null?a:i,-1),lastP=prv.reduce((a,v,i)=>v===null?a:i,-1);
+  const hasP=lastP>=0&&prv[lastP]>0;
+  const maxV=Math.max(1,...cur.filter(v=>v!==null),...prv.filter(v=>v!==null));
+  const top=niceMax(maxV/100),ticks=4;
+  const W=640,H=320,L=70,R=76,T=20,B=36,pw=W-L-R,ph=H-T-B;
+  const X=i=>L+i*pw/11,Yp=c=>T+ph-(c/100)/top*ph;
+  const path=a=>a.map((v,i)=>v===null?'':`${i&&a[i-1]!==null?'L':'M'}${X(i).toFixed(1)} ${Yp(v).toFixed(1)}`).join(' ');
+  const grid=Array.from({length:ticks+1},(_,k)=>{const v=top*k/ticks,y=Yp(v*100).toFixed(1);
+    return `<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="1"/><text x="${L-8}" y="${(+y+4).toFixed(1)}" text-anchor="end" font-size="12" fill="var(--mute)">${EUR0.format(v)}</text>`}).join('');
+  const xl=MSHORT.map((m,i)=>`<text x="${X(i).toFixed(1)}" y="${H-12}" text-anchor="middle" font-size="12" fill="var(--mute)">${m}</text>`).join('');
+  const C1='#1f9d5a',C2='#e08a1e';
+  const line=(a,col,dash)=>a.some(v=>v!==null)?`<path d="${path(a)}" fill="none" stroke="${col}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"${dash?' stroke-dasharray="7 5"':''}/>`:'';
+  const ly={};
+  if(lastC>=0)ly.c=Yp(cur[lastC])+4;
+  if(lastP>=0&&hasP)ly.p=Yp(prv[lastP])+4;
+  if(ly.c!==undefined&&ly.p!==undefined&&Math.abs(ly.c-ly.p)<17){if(ly.c<=ly.p){ly.c=ly.p-17>=T?ly.p-17:ly.c;if(Math.abs(ly.c-ly.p)<17)ly.p=ly.c+17}else{ly.p=ly.c-17>=T?ly.c-17:ly.p;if(Math.abs(ly.c-ly.p)<17)ly.c=ly.p+17}}
+  const dot=(a,last,col,y)=>last>=0?`<circle cx="${X(last).toFixed(1)}" cy="${Yp(a[last]).toFixed(1)}" r="5" fill="${col}"/><text x="${(X(last)+10).toFixed(1)}" y="${y.toFixed(1)}" font-size="13" font-weight="700" fill="${col}">${EUR0.format(a[last]/100)}</text>`:'';
+  let txt='';
+  if(lastC>=0&&hasP){
+    const a=cur[lastC],b=prv[lastC];
+    if(b>0&&lastC<=lastP){const d=a-b;txt=`<p class="hint">Bis ${MONTHS[lastC]}: ${Y} ${eur(a)}, ${P} ${eur(b)}. Das sind ${eur(Math.abs(d))} ${d>0?'mehr':d<0?'weniger':'gleich viel'} als im Vorjahr.</p>`}
+  }else if(!hasP)txt=`<p class="hint">Für ${P} gibt es keine Ausgaben zum Vergleichen.</p>`;
+  const alt=`Liniendiagramm: aufsummierte Ausgaben je Monat, ${Y} gegen ${P}`;
+  return `<h3>Jahresvergleich: aufsummierte Ausgaben</h3>
+    <div class="legend"><span><i style="background:${C1}"></i>${Y}</span>${hasP?`<span><i style="background:${C2}"></i>${P}</span>`:''}</div>
+    <div class="cmp"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${alt}">${grid}${xl}${hasP?line(prv,C2,true):''}${line(cur,C1)}${hasP?dot(prv,lastP,C2,ly.p):''}${dot(cur,lastC,C1,ly.c)}</svg></div>${txt}`;
 }
 
 document.getElementById('views').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b)setView(b.dataset.view)});
