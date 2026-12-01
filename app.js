@@ -786,75 +786,72 @@ function renderBook(){
 
 document.getElementById('views').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b)setView(b.dataset.view)});
 
-/* ---------- Konto, Abgleich, Datensicherung ---------- */
+/* ---------- Sichern und Laden (manueller Abgleich, z. B. über Google Drive) ---------- */
 let installEvt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;renderSync()});
-const hm=t=>new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
-function syncLabel(){
-  const s=Sync.state;
-  if(s==='nocfg')return ['local','Nur auf diesem Gerät'];
-  if(s==='signedout')return ['warn','Mit Google anmelden'];
-  if(s==='needauth')return ['warn','Abgleich pausiert · antippen'];
-  if(s==='syncing')return ['busy','Gleiche ab …'];
-  if(s==='ok')return ['ok','Gespeichert · '+hm(Sync.lastOk)];
-  if(s==='offline')return ['off','Offline · später abgleichen'];
-  if(s==='error')return ['warn','Abgleich-Fehler · antippen'];
-  return ['busy','…'];
-}
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const dmy=t=>new Date(t).toLocaleDateString('de-DE',{day:'numeric',month:'short'});
+const dmyt=t=>new Date(t).toLocaleString('de-DE',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
+function unsaved(){const c=+lsGet('hb-lastchange')||0,b=+lsGet('hb-lastbackup')||0;return c>b}
 function renderSync(){
-  const [k,t]=syncLabel();const b=$('syncbtn');
-  b.className='syncpill '+k;b.innerHTML=`<i></i>${esc(t)}`;
-  $('note').textContent=Sync.state==='nocfg'?'Die Daten werden auf diesem Gerät gespeichert.':Sync.state==='signedout'?'Die Daten liegen auf diesem Gerät. Melde dich mit Google an, damit sie in deinem Google Drive gesichert und auf allen Geräten gleich sind.':'Die Daten liegen auf diesem Gerät und im Google-Drive-Ordner „Haushaltsbuch“. Ohne Internet geht alles weiter, abgeglichen wird, sobald du wieder online bist.';
+  const b=$('syncbtn'),last=+lsGet('hb-lastbackup')||0,u=unsaved();
+  b.className='syncpill '+(u?'warn':'ok');
+  b.innerHTML=`<i></i>${u?(last?'Änderungen sichern':'Daten sichern'):'Gesichert · '+esc(dmy(last))}`;
+  $('note').textContent='Die Daten werden auf diesem Gerät gespeichert. Mit „Sichern“ legst du eine Kopie ab, zum Beispiel in Google Drive. Mit „Laden“ holst du sie auf ein anderes Gerät.';
   if($('setdlg').open)renderSettings();
 }
-function renderSettings(){
-  const s=Sync.state,on=!['nocfg','signedout'].includes(s);
-  let h=`<h2>Konto und Daten</h2>`;
-  if(s==='nocfg')h+=`<p>Der Abgleich mit Google Drive ist für diese App noch nicht eingerichtet. Alles wird nur auf diesem Gerät gespeichert.</p>`;
-  else if(!on)h+=`<p>Melde dich mit deinem Google-Konto an. Die Daten werden dann in deinem Google Drive im Ordner „Haushaltsbuch“ gespeichert und auf allen Geräten abgeglichen, auf denen du dich anmeldest.</p><div class="pbtns"><button class="add" data-act="sync-in">Mit Google anmelden</button></div>`;
-  else{
-    h+=`<p>${Sync.user?`Angemeldet als <b>${esc(Sync.user)}</b>.`:'Mit Google angemeldet.'}<br>${s==='ok'?`Zuletzt abgeglichen um ${hm(Sync.lastOk)} Uhr.`:s==='offline'?'Gerade offline. Änderungen werden abgeglichen, sobald wieder Internet da ist.':s==='needauth'?'Die Anmeldung muss kurz erneuert werden.':s==='syncing'?'Wird gerade abgeglichen …':esc(Sync.error||'Der Abgleich hat nicht geklappt.')}</p>
-    <div class="pbtns">${s==='needauth'||s==='error'?`<button class="add" data-act="sync-in">Anmeldung erneuern</button>`:''}<button class="ghost" data-act="sync-now">Jetzt abgleichen</button>${Sync.fileId?`<a class="ghost linkbtn" href="https://drive.google.com/file/d/${esc(Sync.fileId)}/view" target="_blank" rel="noopener">In Google Drive ansehen</a>`:''}</div>`;
-    if(Sync.canShare)h+=`<h3>Gemeinsam nutzen</h3><p class="muted">Hat dir jemand den Ordner „Haushaltsbuch“ in Google Drive freigegeben? Dann öffne hier die geteilte Datei. Deine bisherigen Einträge auf diesem Gerät werden dabei hinzugefügt.</p><div class="pbtns"><button class="ghost" data-act="sync-pick">Geteilte Daten öffnen</button><button class="ghost" data-act="sync-own">Eigene Daten nutzen</button></div>`;
-    h+=`<div class="pbtns" style="margin-top:14px"><button class="ghost warn" data-act="sync-out">Abmelden</button></div>`;
+function backupFile(){
+  const name=`haushaltsbuch-${today()}.json`,txt=JSON.stringify(Store.snapshot());
+  for(const type of ['application/json','text/plain']){
+    const f=new File([txt],name,{type});
+    if(navigator.canShare&&navigator.canShare({files:[f]}))return {f,share:true};
   }
-  h+=`<h3>Datensicherung</h3><p class="muted">Speichert alle Daten als Datei, oder liest eine solche Datei ein. Eingelesene Daten werden zu den vorhandenen hinzugefügt, nichts wird überschrieben.</p>
-  <div class="pbtns"><button class="ghost" data-act="exp-data">Sicherung herunterladen</button><label class="ghost camlab">Sicherung einlesen<input type="file" accept="application/json,.json" id="impfile"></label></div>`;
+  return {f:new File([txt],name,{type:'application/json'}),share:false};
+}
+function download(f){
+  const u=URL.createObjectURL(f),l=document.createElement('a');l.href=u;l.download=f.name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);
+}
+function markSaved(){lsSet('hb-lastbackup',String(Date.now()));renderSync()}
+function renderSettings(){
+  const last=+lsGet('hb-lastbackup')||0,sh=backupFile().share;
+  let h=`<h2>Sichern und Laden</h2>
+  <p>Alles wird auf diesem Gerät gespeichert, auch ohne Internet. ${last?`Zuletzt gesichert am ${esc(dmyt(last))} Uhr.`:'Noch keine Sicherung gemacht.'}${unsaved()&&last?' Seitdem gibt es Änderungen.':''}</p>
+  <h3>Sichern</h3>
+  <p class="muted">${sh?'Speichert alle Daten in einer Datei. Im Menü, das sich öffnet, wählst du „Drive“ (Android) oder „In Dateien sichern“ und dort Google Drive (iPhone/iPad), am besten in einen Ordner „Haushaltsbuch“.':'Lädt alle Daten als Datei herunter. Leg sie am besten in Google Drive in einen Ordner „Haushaltsbuch“.'}</p>
+  <div class="pbtns"><button class="add" data-act="bk-save">Jetzt sichern</button>${sh?`<button class="ghost" data-act="bk-dl">Nur herunterladen</button>`:''}</div>
+  <h3>Laden</h3>
+  <p class="muted">Wähle die neueste Sicherungsdatei, zum Beispiel aus Google Drive. Sie wird mit den Daten auf diesem Gerät zusammengeführt: Neue Einträge kommen dazu, bei Änderungen gewinnt die neuere, Gelöschtes wird auch hier gelöscht. Es geht nichts verloren, was nur auf diesem Gerät steht.</p>
+  <div class="pbtns"><label class="ghost camlab">Sicherung laden<input type="file" accept="application/json,.json,text/plain" id="impfile"></label></div>
+  <p class="hint">Zwei Geräte abgleichen: auf Gerät A sichern, auf Gerät B diese Datei laden und dann auf B sichern. Auf A zuletzt die neue Datei laden.</p>`;
   if(installEvt)h+=`<h3>App installieren</h3><div class="pbtns"><button class="add" data-act="install">Auf diesem Gerät installieren</button></div>`;
   else if(!matchMedia('(display-mode: standalone)').matches)h+=`<h3>App installieren</h3><p class="muted">iPhone/iPad: in Safari auf „Teilen“ und dann „Zum Home-Bildschirm“. Android: im Chrome-Menü (⋮) „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p>`;
   h+=`<div class="pbtns" style="margin-top:18px"><button class="ghost" data-act="set-close">Schließen</button></div><p class="hint">Version ${esc(window.HB_VERSION||'')}</p>`;
   $('setbody').innerHTML=h;
 }
 function syncClick(a){
-  if(a==='sync-open'){
-    if(Sync.state==='signedout'||Sync.state==='needauth'){Sync.signIn();return}
-    renderSettings();$('setdlg').showModal();
-  }
+  if(a==='sync-open'){renderSettings();$('setdlg').showModal()}
   if(a==='set-close')$('setdlg').close();
-  if(a==='sync-in')Sync.signIn();
-  if(a==='sync-now')Sync.syncNow();
-  if(a==='sync-out'){Sync.signOut();flash('Abgemeldet. Die Daten bleiben auf diesem Gerät.')}
-  if(a==='sync-pick')Sync.pickShared().then(ok=>{if(ok)flash('Geteilte Daten werden geladen …')},e=>flash(e.message));
-  if(a==='sync-own'){Sync.useOwn();flash('Eigene Daten werden geladen …')}
   if(a==='install'&&installEvt){installEvt.prompt();installEvt=null;renderSettings()}
-  if(a==='exp-data'){
-    const blob=new Blob([JSON.stringify(Store.snapshot())],{type:'application/json'});
-    const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=`haushaltsbuch-sicherung-${today()}.json`;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);
+  if(a==='bk-dl'){download(backupFile().f);markSaved();flash('Sicherung heruntergeladen')}
+  if(a==='bk-save'){
+    const {f,share}=backupFile();
+    if(share)navigator.share({files:[f],title:'Haushaltsbuch-Sicherung'}).then(()=>{markSaved();flash('Sicherung gespeichert')},e=>{if(e&&e.name!=='AbortError'){download(f);markSaved();flash('Sicherung heruntergeladen')}});
+    else{download(f);markSaved();flash('Sicherung heruntergeladen')}
   }
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)syncClick(b.dataset.act)});
 document.addEventListener('change',async e=>{
   if(e.target.id!=='impfile')return;const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
-  try{const j=JSON.parse(await f.text());if(!j||!j.cols)throw 0;Store.merge(j);Sync.schedule(0);loadAll();render();flash('Sicherung eingelesen')}
+  try{const j=JSON.parse(await f.text());if(!j||!j.cols)throw 0;const m=Store.merge(j);loadAll();render();renderSync();
+    flash(m.local?'Sicherung geladen und zusammengeführt':'Alles war schon aktuell')}
   catch(err){flash('Diese Datei ist keine Sicherung vom Haushaltsbuch.')}
 });
 $('setdlg').addEventListener('click',e=>{if(e.target===$('setdlg'))$('setdlg').close()});
 
-Store.onChange(()=>{loadAll();render()});
-Sync.onChange(renderSync);
+Store.onChange(local=>{if(local)lsSet('hb-lastchange',String(Date.now()));loadAll();render();renderSync()});
 (async()=>{
   await Store.load();
   loadAll();render();renderSync();
-  Sync.init();
 })();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});

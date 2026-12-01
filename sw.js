@@ -1,5 +1,5 @@
 /* Offline-Betrieb: App-Dateien werden auf dem Gerät zwischengespeichert. */
-const VERSION='hb-1.0.0';
+const VERSION='hb-1.1.0';
 const SHELL=['./','index.html','app.js','store.js','config.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png'];
 const OCR=['vendor/tesseract.min.js','vendor/worker.min.js','vendor/tesseract-core-simd-lstm.wasm.js','vendor/tesseract-core-lstm.wasm.js','vendor/lang/deu.traineddata.gz'];
 self.addEventListener('install',e=>{

@@ -9,18 +9,11 @@ Eigenständige Web-App (PWA) für Handy, Tablet und Computer:
 
 ## Daten
 
-Alles wird zuerst auf dem Gerät gespeichert (IndexedDB) und funktioniert auch ohne Internet.
-Nach der Anmeldung mit Google liegt eine Kopie in Google Drive im Ordner **„Haushaltsbuch“**
-(Datei `haushaltsbuch-daten.json`). Geräte gleichen sich darüber ab; je Eintrag gewinnt die neueste Änderung.
-Die App sieht in Google Drive nur ihre eigenen Dateien (Berechtigung `drive.file`).
-
-## Einrichtung
-
-In `config.js` die OAuth-Client-ID aus der Google Cloud Console eintragen
-(Autorisierter JavaScript-Ursprung: die GitHub-Pages-Adresse, z. B. `https://NAME.github.io`).
-Für gemeinsame Daten mehrerer Google-Konten zusätzlich `apiKey` und `appId` (Projektnummer) eintragen und die Google Picker API aktivieren.
+Alles wird auf dem Gerät gespeichert (IndexedDB) und funktioniert auch ohne Internet. Es gibt kein Konto und keinen Server.
+Abgleich zwischen Geräten von Hand: **Sichern** legt eine Datei `haushaltsbuch-JJJJ-MM-TT.json` ab (auf dem Handy über das Teilen-Menü, z. B. direkt in Google Drive).
+**Laden** führt eine solche Datei mit den Daten auf dem Gerät zusammen. Je Eintrag gewinnt die neuere Änderung, Löschungen werden übernommen.
 
 ## Technik
 
-Reines HTML/JS ohne Build-Schritt. `index.html`, `app.js` (Oberfläche), `store.js` (Speicher und Drive-Abgleich),
+Reines HTML/JS ohne Build-Schritt. `index.html`, `app.js` (Oberfläche), `store.js` (Speicher und Zusammenführen),
 `sw.js` (Offline), `vendor/` (Tesseract.js 6, Apache-2.0-Lizenz).
