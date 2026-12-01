@@ -1,2 +1,2 @@
 /* Allgemeine Einstellungen */
-window.HB_VERSION='1.1.0';
+window.HB_VERSION='1.1.1';
