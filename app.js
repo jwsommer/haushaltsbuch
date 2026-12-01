@@ -210,8 +210,8 @@ document.addEventListener('click',e=>{
   if(a==='pm'){const [y,m]=pMonth.split('-').map(Number);const d=new Date(y,m-1+Number(b.dataset.d),1);pMonth=d.getFullYear()+'-'+pad(d.getMonth()+1);render()}
   if(a==='by'){bYear+=Number(b.dataset.d);render()}
   if(a==='bmonth'){pMonth=bYear+'-'+pad(+b.dataset.m+1);setView('purch')}
-  scanClick(a,b);areaClick(a,b);
-  if(a==='pedit'){const p=purchases.find(x=>x.id===b.dataset.id);if(p&&Array.isArray(p.lines)&&p.lines.length){editWithLines(p)}else if(p){pmode='manual';render();pEdit=p.id;fillPurchSelects();$('pamt').value=((p.amount||0)/100).toFixed(2).replace('.',',');$('pdate').value=p.date;$('pshop').value=p.shop;$('pcat').value=CMAP[p.cat]?p.cat:'';$('pnote').value=p.note||'';
+  areaClick(a,b);
+  if(a==='pedit'){const p=purchases.find(x=>x.id===b.dataset.id);if(p){render();pEdit=p.id;fillPurchSelects();$('pamt').value=((p.amount||0)/100).toFixed(2).replace('.',',');$('pdate').value=p.date;$('pshop').value=p.shop;$('pcat').value=CMAP[p.cat]?p.cat:'';$('pnote').value=p.note||'';
     $('pftitle').textContent='Einkauf ändern';$('psave').textContent='Änderung speichern';$('pcancel').hidden=false;$('perr').textContent='';$('pform').scrollIntoView({block:'start',behavior:'smooth'})}}
   if(a==='pdel'){const p=purchases.find(x=>x.id===b.dataset.id);if(p){lastDelP=p;lastDel=null;if(pEdit===p.id)resetPForm();dropP(p.id);flash(`Einkauf über ${eur(p.amount)} gelöscht`,true)}}
   if(a==='addcat'){const v=$('nc').value.trim().slice(0,30);$('nc').blur();if(!v)return;
@@ -320,8 +320,6 @@ function fillPurchSelects(){
 }
 function renderPurch(){
   fillPurchSelects();
-  if(scan.stage==='review'&&$('scanbox').innerHTML){document.querySelectorAll('#pmodes button').forEach(b=>b.setAttribute('aria-current',String(b.dataset.pmode===pmode)));$('pform').hidden=pmode!=='manual';$('scanbox').hidden=pmode!=='scan'}
-  else drawScan();
   if(!$('pdate').value)$('pdate').value=today();
   const [y,m]=pMonth.split('-').map(Number);
   $('pmlabel').textContent=`${MONTHS[m-1]} ${y}`;
@@ -354,10 +352,6 @@ $('pform').addEventListener('submit',e=>{
 $('pcancel').addEventListener('click',()=>{resetPForm();render()});
 
 
-/* ---------- Kassenbon scannen ---------- */
-let pmode='manual';try{if(localStorage.getItem('ez-pmode')==='scan')pmode='scan'}catch(e){}
-/* Texterkennung läuft komplett auf dem Gerät (Tesseract.js, Deutsch). Das Foto verlässt das Gerät nicht. */
-let scanOk=true,scan={stage:'idle'},scanRun=0,ocrWorker=null,ocrReady=null;
 function catParts(p){
   const lines=Array.isArray(p.lines)?p.lines:[];
   if(!lines.length)return [[catName(p.cat)||'Ohne Kategorie',p.amount||0]];
@@ -367,272 +361,8 @@ function catParts(p){
   return out;
 }
 function sumCats(list){const m=new Map();for(const p of list)for(const [k,v] of catParts(p))m.set(k,(m.get(k)||0)+v);return [...m.entries()].filter(e=>e[1]).sort((a,b)=>b[1]-a[1])}
-const cents=v=>{const n=typeof v==='number'?v:parseEuro(v);return isFinite(n)?n:NaN};
 const euroIn=c=>isFinite(c)?(c/100).toFixed(2).replace('.',','):'';
 
-function catOpts(sel){return CATS.map(c=>`<option value="${esc(c.k)}"${c.k===sel?' selected':''}>${c.h}</option>`).join('')}
-function shopOpts(sel){let o=shops.map(s=>`<option value="${esc(s.id)}"${s.id===sel?' selected':''}>${esc(s.name)}</option>`).join('');if(sel&&!shops.some(s=>s.id===sel))o+=`<option value="${esc(sel)}" selected>${esc(scan.shopName||'Unbekannt')}</option>`;return o}
-function matchShop(raw){
-  if(!raw)return null;const r=String(raw).toLowerCase();
-  return shops.find(s=>r.includes(s.name.toLowerCase())||s.name.toLowerCase().includes(r))||null;
-}
-function setPMode(m){pmode=m;try{localStorage.setItem('ez-pmode',m)}catch(e){}render()}
-
-function drawScan(){
-  const box=$('scanbox');
-  document.querySelectorAll('#pmodes button').forEach(b=>b.setAttribute('aria-current',String(b.dataset.pmode===pmode)));
-  $('pform').hidden=pmode!=='manual';box.hidden=pmode!=='scan';
-  if(pmode!=='scan')return;
-  const pick=`<div class="scanbtns"><label class="add camlab">Foto vom Bon machen<input type="file" accept="image/*" capture="environment" data-scan="1"></label><label class="ghost camlab">Bild auswählen<input type="file" accept="image/*" data-scan="1"></label></div>`;
-  if(scan.stage==='idle'||scan.stage==='error'){
-    box.innerHTML=`<h2>Kassenbon scannen</h2><p class="muted">Fotografiere den Kassenbon gerade, flach und gut beleuchtet, möglichst ohne Schatten. Die Texterkennung läuft direkt auf diesem Gerät und liest Geschäft, Datum, Artikel und Preise. Vor dem Speichern kannst du alles prüfen und korrigieren. Ein Bon, der schon gespeichert ist, wird erkannt und nicht doppelt gezählt.</p>${scan.stage==='error'?`<p class="perr">${esc(scan.msg)}</p>`:''}${pick}`;return}
-  if(scan.stage==='busy'){
-    box.innerHTML=`<h2>Kassenbon scannen</h2><div class="busy">${scan.img?`<img src="${scan.img}" alt="Foto vom Kassenbon">`:''}<div><p><span class="spin"></span> <span id="scanprog">${esc(scan.prog||'Texterkennung startet …')}</span></p><p class="muted" style="font-size:14px">Beim ersten Mal wird die Texterkennung geladen (etwa 5 MB), danach geht es schneller und auch ohne Internet.</p><button type="button" class="ghost" data-act="scan-cancel">Abbrechen</button></div></div>`;return}
-  if(scan.stage==='dup'){
-    const d=scan.dup;
-    box.innerHTML=`<h2>Diesen Bon gibt es schon</h2><div class="dupbox"><p><b>Der Kassenbon ist bereits gespeichert</b> und wurde deshalb nicht noch einmal erfasst.</p><p class="muted">${esc(shopName(d))} · ${esc(fmtDate(d.date))}${d.time?` · ${esc(d.time)} Uhr`:''} · <b>${eur(d.amount)}</b>${d.lines&&d.lines.length?` · ${d.lines.length} Posten`:''}</p></div>
-    <div class="pbtns"><button type="button" class="ghost" data-act="dup-show" data-id="${esc(d.id)}">Gespeicherten Einkauf zeigen</button><button type="button" class="ghost" data-act="scan-discard">Fertig</button></div>${pick}`;return}
-  /* review */
-  const sumL=scan.lines.reduce((s,l)=>s+(isFinite(l.price)?l.price:0),0);
-  const info=[scan.time?scan.time+' Uhr':'',scan.rid?'Bon-Nr. '+scan.rid:''].filter(Boolean).join(' · ');
-  box.innerHTML=`<h2>${scan.editId?'Einkauf mit Posten ändern':'Bon prüfen und speichern'}</h2>
-  ${scan.img&&!scan.editId?`<details class="ocrraw"><summary>Foto und erkannten Text ansehen</summary><img src="${scan.img}" alt="Foto vom Kassenbon"><pre>${esc(scan.text||'')}</pre></details>`:''}
-  ${!scan.editId&&!scan.lines.length?`<p class="perr">Auf dem Foto wurden keine Artikel mit Preisen erkannt. Du kannst sie unten selbst eintragen oder ein schärferes Foto machen.</p>`:''}
-  ${scan.shopRaw&&!scan.shopFound?`<p class="muted">Erkannt: „${esc(scan.shopRaw)}“. Wähle das passende Geschäft.</p>`:''}
-  <div class="pgrid">
-    <label>Geschäft<select id="sshop">${shopOpts(scan.shop)}</select></label>
-    <label>Datum<input id="sdate" type="date" value="${esc(scan.date||today())}"></label>
-  </div>
-  ${info?`<p class="muted" style="margin:6px 0 0;font-size:14px">Auf dem Bon erkannt: ${esc(info)}</p>`:''}
-  <div class="lines" id="slines">${scan.lines.map((l,i)=>`<div class="line" data-i="${i}">
-    <input class="lname" value="${esc(l.name)}" aria-label="Artikel" maxlength="60">
-    <input class="lprice" value="${euroIn(l.price)}" inputmode="decimal" aria-label="Preis in Euro" maxlength="10">
-    <select class="lcat" aria-label="Kategorie">${catOpts(CMAP[l.cat]?l.cat:'sonst')}</select>
-    <button type="button" class="lx" data-act="line-del" data-i="${i}" aria-label="Zeile entfernen">×</button></div>`).join('')}</div>
-  <button type="button" class="ghost" data-act="line-add">+ Zeile</button>
-  <div class="pgrid stot">
-    <label>Summe laut Bon<input id="stotal" inputmode="decimal" value="${euroIn(scan.total)}" maxlength="12"></label>
-    <div class="ssum"><span>Summe der Posten</span><b id="slsum">${eur(sumL)}</b></div>
-  </div>
-  <p class="perr" id="swarn"></p>
-  <label class="wl">Notiz<input id="snote" maxlength="80" value="${esc(scan.note||'')}" placeholder="optional"></label>
-  <div id="sdup"></div>
-  <div class="pbtns"><button type="button" class="add" data-act="scan-save">${scan.editId?'Änderung speichern':'Einkauf speichern'}</button><button type="button" class="ghost" data-act="scan-discard">Verwerfen</button></div>`;
-  checkSum();
-}
-function readScan(){
-  if(scan.stage!=='review'||!$('sshop'))return;
-  scan.shop=$('sshop').value;scan.date=$('sdate').value;scan.total=cents($('stotal').value);scan.note=$('snote').value;
-  scan.lines=[...document.querySelectorAll('#slines .line')].map(r=>({name:r.querySelector('.lname').value.trim(),price:cents(r.querySelector('.lprice').value),cat:r.querySelector('.lcat').value}));
-}
-function checkSum(){
-  if(!$('slsum'))return;
-  const rows=[...document.querySelectorAll('#slines .line')];
-  let sum=0,bad=0;for(const r of rows){const v=cents(r.querySelector('.lprice').value);if(isFinite(v))sum+=v;else if(r.querySelector('.lprice').value.trim())bad++}
-  $('slsum').textContent=eur(sum);
-  const tot=cents($('stotal').value);
-  $('swarn').textContent=bad?'Ein Preis ist nicht lesbar. Bitte als Zahl eingeben, z. B. 1,99.':(isFinite(tot)&&tot!==sum?`Die Posten ergeben ${eur(sum)}, der Bon sagt ${eur(tot)}. Gespeichert wird die Summe laut Bon; prüf die Posten, wenn du magst.`:'');
-}
-const fmtDate=s=>{const d=new Date(s+'T12:00');return isNaN(d)?s:d.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'})};
-function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('load'));document.head.appendChild(s)})}
-function setProg(t){scan.prog=t;const e=$('scanprog');if(e)e.textContent=t}
-function getWorker(){
-  if(ocrReady)return ocrReady;
-  ocrReady=(async()=>{
-    if(!window.Tesseract)await loadScript('vendor/tesseract.min.js');
-    const base=new URL('vendor/',location.href).href;
-    const w=await Tesseract.createWorker('deu',1,{workerPath:base+'worker.min.js',corePath:base,langPath:base+'lang',workerBlobURL:false,
-      logger:m=>{if(scan.stage!=='busy')return;
-        if(m.status==='recognizing text')setProg(`Text wird erkannt … ${Math.round((m.progress||0)*100)} %`);
-        else if(/load|initializ/i.test(m.status||''))setProg('Texterkennung wird geladen …')}});
-    await w.setParameters({tessedit_pageseg_mode:'4',preserve_interword_spaces:'1',user_defined_dpi:'300'});
-    ocrWorker=w;return w;
-  })();
-  ocrReady.catch(()=>{ocrReady=null});
-  return ocrReady;
-}
-/* Foto vorbereiten: Graustufen, Kontrast strecken, passende Größe */
-async function prepImage(file){
-  const bmp=await createImageBitmap(file);
-  const k=Math.min(1.6,2400/Math.max(bmp.width,bmp.height));
-  const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
-  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bmp,0,0,c.width,c.height);
-  const im=g.getImageData(0,0,c.width,c.height),d=im.data,h=new Uint32Array(256);
-  for(let i=0;i<d.length;i+=4){const y=(d[i]*299+d[i+1]*587+d[i+2]*114)/1000|0;d[i]=y;h[y]++}
-  const n=d.length/4;let lo=0,hi=255,a=0;
-  for(let i=0;i<256;i++){a+=h[i];if(a>n*.02){lo=i;break}}
-  a=0;for(let i=255;i>=0;i--){a+=h[i];if(a>n*.02){hi=i;break}}
-  const r=Math.max(1,hi-lo);
-  for(let i=0;i<d.length;i+=4){const v=Math.max(0,Math.min(255,(d[i]-lo)*255/r));d[i]=d[i+1]=d[i+2]=v}
-  g.putImageData(im,0,0);return c;
-}
-async function shrink(file){
-  try{
-    const bmp=await createImageBitmap(file);const k=Math.min(1,1200/Math.max(bmp.width,bmp.height));
-    const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
-    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
-    return await new Promise(r=>c.toBlob(b=>r(b||file),'image/jpeg',.85));
-  }catch(e){return file}
-}
-async function fileHash(blob){
-  try{const h=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());return [...new Uint8Array(h)].slice(0,12).map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){return ''}
-}
-
-/* ---- Bon-Text auswerten ---- */
-const KNOWN_SHOPS=['Aldi Süd','Aldi Nord','Aldi','Lidl','Edeka','Rewe','Penny','Netto','Kaufland','dm','Rossmann','Müller','Norma','Globus','Real','Tegut','Famila','Marktkauf','Hit','Budni','Denns','Alnatura','Bio Company','Basic','Metro','Ikea','Obi','Bauhaus','Hornbach','Toom','Hagebaumarkt','Action','Tedi','Woolworth','Aral','Shell','Esso','Jet','Totalenergies','Apotheke','Bäckerei'];
-const PRICE_RE=/(-?)\s?(\d{1,4})\s?[,.]\s?(\d{2})\s*(-)?\s*(?:€|eur)?\s*(?:[*#]?\s?[a-d0-9]{0,2}\s?[*#]?)?$/i;
-const SKIP_RE=/(zwischensumme|zw\.?-?summe|\bsumme\b|\bsum\b|zu zahlen|zahlbetrag|gesamt|endbetrag|\btotal\b|mwst|m\s?w\s?st|\bust\b|steuer|\bnetto\b|\bbrutto\b|gegeben|rück\s?geld|rueckgeld|wechselgeld|\bbar\b|bargeld|ec[- ]?karte|kartenzahlung|girocard|maestro|visa|mastercard|kreditkarte|kontaktlos|payback|punkte|bonus|\btse\b|seriennummer|signatur|transaktion|kasse\b|kassierer|bediener|\bbon\b|\bbeleg\b|belegnr|datum|uhrzeit|\btel\b|telefon|www\.|ust-?id|st\.?-?nr|steuer-?nr|filiale|\bmarkt\b.*\d{3,}|vielen dank|öffnungszeit|terminal|genehmigung|autorisierung|\bbetrag\b|\beur\b\s*$)/i;
-const TOTAL_RE=/(zu zahlen|zahlbetrag|endbetrag|gesamtbetrag|\bgesamt\b|\bsumme\b|\btotal\b|\bbetrag\b)/i;
-const toCent=m=>{const v=(+m[2])*100+(+m[3]);return (m[1]||m[4])?-v:v};
-function cleanName(s){
-  s=s.replace(/^\d{4,}\s+/,'').replace(/\s+(?:€|eur)$/i,'').replace(/[|_~=<>{}\[\]]/g,' ').replace(/\s{2,}/g,' ').trim();
-  s=s.replace(/\s+[a-d]$/i,'').replace(/[.,:;\-*]+$/,'').trim();
-  if(s.length>3&&s===s.toUpperCase())s=s.toLowerCase().replace(/(^|[\s\-\/(])([a-zäöü])/g,(m,a,b)=>a+b.toUpperCase());
-  return s.slice(0,60);
-}
-const letters=s=>(s.match(/[a-zäöüß]/gi)||[]).length;
-function parseReceipt(text){
-  const raw=String(text||'').split(/\r?\n/).map(l=>l.replace(/\s+/g,' ').trim()).filter(Boolean);
-  const W=s=>' '+s.toLowerCase().replace(/[^a-zäöüß0-9]+/g,' ').trim()+' ';
-  const head=W(raw.slice(0,12).join(' ')),full=W(raw.join(' '));
-  let shopId=null,shopRaw='';
-  for(const hay of [head,full]){if(shopId)break;for(const s of shops){const n=W(s.name);if(n.trim()&&hay.includes(n)){shopId=s.id;break}}}
-  if(!shopId){for(const n of KNOWN_SHOPS)if(full.includes(W(n))){shopRaw=n;break}
-    if(!shopRaw)shopRaw=(raw.find(l=>letters(l)>=3)||'').slice(0,40);
-    const s=shops.find(x=>W(x.name).trim()&&W(shopRaw).includes(W(x.name)));if(s)shopId=s.id}
-  /* Datum und Uhrzeit */
-  let date='',time='';const nowY=new Date().getFullYear();
-  for(const l of raw){
-    const m=l.match(/\b(\d{1,2})\s?[.\-/]\s?(\d{1,2})\s?[.\-/]\s?(\d{4}|\d{2})\b/);
-    if(m&&!date){let y=+m[3];if(y<100)y+=2000;const mo=+m[2],d=+m[1];
-      if(y>=2000&&y<=nowY+1&&mo>=1&&mo<=12&&d>=1&&d<=31){date=`${y}-${pad(mo)}-${pad(d)}`;const t=l.match(/\b([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\b/);if(t)time=pad(+t[1])+':'+t[2]}}
-  }
-  if(!time)for(const l of raw){const t=l.match(/\b([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?\b/);if(t&&/uhr|zeit|\d{1,2}[.\-/]\d{1,2}[.\-/]\d{2}|:[0-5]\d:/i.test(l)){time=pad(+t[1])+':'+t[2];break}}
-  if(date>today())date='';
-  /* Bon-Nummer */
-  let rid='';
-  const rm=raw.join('\n').match(/(?:bon|beleg|trans(?:aktion)?s?|vorgang|rechnung|quittung)[\s\-]*(?:nr|nummer|no)?\.?\s*[:#]?\s*(\d{3,})/i);
-  if(rm)rid=rm[1];
-  /* Summe */
-  let total=NaN,totalIdx=-1;
-  for(let i=0;i<raw.length;i++){const l=raw[i];
-    if(TOTAL_RE.test(l)&&!/zwischen|zw\.|netto|mwst|steuer|ust|brutto|punkte|gegeben|rück/i.test(l)){
-      let m=l.match(PRICE_RE);if(!m&&raw[i+1])m=raw[i+1].match(/^(-?)\s?(\d{1,4})\s?[,.]\s?(\d{2})(-)?/);
-      if(m){total=toCent(m);totalIdx=i;break}}}
-  /* Artikel */
-  const lines=[];let pend='',lastWasItem=false;
-  const end=totalIdx>=0?totalIdx:raw.length;
-  for(let i=0;i<end;i++){
-    const l=raw[i],m=l.match(PRICE_RE);
-    if(SKIP_RE.test(l)){pend='';lastWasItem=false;continue}
-    if(!m){if(letters(l)>=3&&!/^\d/.test(l))pend=l;else pend='';lastWasItem=false;continue}
-    let name=l.slice(0,m.index).trim();
-    const detail=/\d\s?[x×*]\s?\d|\/\s?kg|eur\s?\/|€\s?\/|\bstk\b|\bst\.?\s?x/i.test(name)||letters(name)<2;
-    if(detail){
-      if(pend&&!lastWasItem){name=pend}else{pend='';continue}
-    }
-    pend='';
-    name=cleanName(name);if(letters(name)<2)continue;
-    const price=toCent(m);
-    if(Math.abs(price)>=100000)continue;
-    const neg=price<0||/rabatt|coupon|gutschein|nachlass|preisvorteil|leergut|pfandrück|pfand zur/i.test(name);
-    lines.push({name,price:neg?-Math.abs(price):price,cat:guess(name)});lastWasItem=true;
-  }
-  const sumL=lines.reduce((s,x)=>s+x.price,0);
-  if(!isFinite(total)&&lines.length)total=sumL;
-  return {shopId,shopRaw,date,time,rid,total,lines};
-}
-/* Ist dieser Bon schon gespeichert? strong = sicher derselbe Bon, weak = sehr wahrscheinlich */
-function findDup(c){
-  let weak=null;
-  for(const p of purchases){
-    if(c.editId&&p.id===c.editId)continue;
-    if(c.ih&&p.ih&&p.ih===c.ih)return {p,strong:true};
-    if(p.date!==c.date||p.amount!==c.amount)continue;
-    if(c.rid&&p.rid){if(p.rid===c.rid)return {p,strong:true};continue}
-    if(c.time&&p.time){if(p.time===c.time)return {p,strong:true};continue}
-    if(p.shop===c.shop)weak=weak||p;
-  }
-  return weak?{p:weak,strong:false}:null;
-}
-async function runScan(file){
-  if(!file)return;
-  const run=++scanRun;
-  const blob=await shrink(file);
-  if(scan.img)URL.revokeObjectURL(scan.img);
-  scan={stage:'busy',img:URL.createObjectURL(blob),prog:'Texterkennung startet …'};drawScan();
-  try{
-    const ih=await fileHash(file);
-    const pre=purchases.find(p=>ih&&p.ih===ih);
-    if(pre){scan={stage:'dup',dup:pre};drawScan();return}
-    const [w,canvas]=await Promise.all([getWorker(),prepImage(file)]);
-    if(run!==scanRun)return;
-    setProg('Text wird erkannt …');
-    const r=await w.recognize(canvas);
-    if(run!==scanRun)return;
-    const text=r.data.text||'';
-    const p=parseReceipt(text);
-    const date=p.date||today();
-    const shopId=p.shopId||(p.shopRaw?'':'')||(shop()?shop().id:'');
-    const total=isFinite(p.total)?p.total:NaN;
-    const d=isFinite(total)?findDup({shop:shopId,date,amount:total,time:p.time,rid:p.rid,ih}):null;
-    if(d&&d.strong){scan={stage:'dup',dup:d.p};drawScan();flash('Dieser Kassenbon ist schon gespeichert und wurde ignoriert');return}
-    scan={stage:'review',img:scan.img,text,ih,shop:shopId,shopFound:!!p.shopId,shopRaw:p.shopRaw,date,time:p.time,rid:p.rid,total,lines:p.lines,note:''};
-    drawScan();showDupHint();
-  }catch(e){
-    if(run!==scanRun)return;
-    scan={stage:'error',msg:'Der Bon konnte gerade nicht gelesen werden. Beim allerersten Scan braucht das Gerät Internet, um die Texterkennung zu laden. Versuch es noch einmal oder trag den Einkauf manuell ein.'};
-    drawScan();
-  }
-}
-/* Hinweis im Prüfschritt, wenn es einen sehr ähnlichen Einkauf schon gibt */
-function showDupHint(){
-  const box=$('sdup');if(!box||scan.stage!=='review'||scan.editId)return;
-  readScan();
-  const amount=isFinite(scan.total)&&scan.total>0?scan.total:scan.lines.reduce((s,l)=>s+(isFinite(l.price)?l.price:0),0);
-  const d=findDup({shop:scan.shop,date:scan.date,amount,time:scan.time,rid:scan.rid,ih:scan.ih});
-  scan.dupHit=d;
-  box.innerHTML=d?`<div class="dupbox"><p><b>${d.strong?'Dieser Bon ist schon gespeichert.':'Achtung, wahrscheinlich doppelt:'}</b> Am ${esc(fmtDate(d.p.date))} gibt es bei ${esc(shopName(d.p))} schon einen Einkauf über ${eur(d.p.amount)}${d.p.time?` (${esc(d.p.time)} Uhr)`:''}.</p>${d.strong?'<p class="muted">Er wird nicht noch einmal gespeichert.</p>':`<label class="chkrow"><input type="checkbox" id="sforce"> Das ist ein anderer Einkauf, trotzdem speichern</label>`}</div>`:'';
-}
-document.addEventListener('change',e=>{if(e.target.matches('input[data-scan]')){const f=e.target.files&&e.target.files[0];e.target.value='';runScan(f)}});
-document.addEventListener('input',e=>{if(e.target.closest('#scanbox')&&(e.target.classList.contains('lprice')||e.target.id==='stotal'))checkSum()});
-$('pmodes').addEventListener('click',e=>{const b=e.target.closest('[data-pmode]');if(b)setPMode(b.dataset.pmode)});
-function scanClick(a,b){
-  if(a==='scan-cancel'){scanRun++;scan={stage:'idle'};drawScan()}
-  if(a==='line-add'){readScan();scan.lines.push({name:'',price:NaN,cat:'sonst'});drawScan();showDupHint();const r=document.querySelectorAll('#slines .lname');r[r.length-1]?.focus()}
-  if(a==='line-del'){readScan();scan.lines.splice(+b.dataset.i,1);drawScan();showDupHint()}
-  if(a==='scan-discard'){scan={stage:'idle'};drawScan()}
-  if(a==='dup-show'){const p=purchases.find(x=>x.id===b.dataset.id);scan={stage:'idle'};if(p){pMonth=p.date.slice(0,7);render();setTimeout(()=>{const el=document.querySelector(`[data-act=pedit][data-id="${CSS.escape(p.id)}"]`);if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.closest('li').classList.add('flashrow')}},50)}else drawScan()}
-  if(a==='scan-save'){
-    readScan();
-    const lines=scan.lines.filter(l=>l.name||isFinite(l.price)).map(l=>({name:l.name||'Artikel',price:isFinite(l.price)?l.price:0,cat:l.cat}));
-    const sumL=lines.reduce((s,l)=>s+l.price,0);
-    const amount=isFinite(scan.total)&&scan.total>0?scan.total:sumL;
-    if(!(amount>0)){$('swarn').textContent='Bitte die Summe laut Bon eintragen.';return}
-    if(!scan.shop){$('swarn').textContent='Bitte ein Geschäft wählen.';return}
-    const date=scan.date||today();
-    if(!scan.editId){
-      const d=findDup({shop:scan.shop,date,amount,time:scan.time,rid:scan.rid,ih:scan.ih});
-      const force=$('sforce')&&$('sforce').checked;
-      if(d&&(d.strong||!force)){
-        if(d.strong){scan={stage:'dup',dup:d.p};drawScan();flash('Dieser Kassenbon ist schon gespeichert und wurde ignoriert');return}
-        showDupHint();$('sdup').scrollIntoView({block:'center',behavior:'smooth'});$('swarn').textContent='Bitte bestätige unten, dass es ein anderer Einkauf ist, oder verwirf den Bon.';return;
-      }
-    }
-    const was=scan.editId;
-    const extra=was?null:{src:'scan',time:scan.time||'',rid:scan.rid||'',ih:scan.ih||''};
-    const p=savePurchase(amount,date,scan.shop,'',scan.note,scan.editId,lines,extra);
-    pMonth=p.date.slice(0,7);if(scan.img)URL.revokeObjectURL(scan.img);scan={stage:'idle'};
-    if(was)pmode='manual';
-    render();drawScan();flash(was?'Einkauf geändert':`${eur(amount)} bei ${shopName(p)} mit ${lines.length} Posten gespeichert`);
-  }
-}
-document.addEventListener('change',e=>{if(e.target.closest('#scanbox')&&['sshop','sdate','stotal'].includes(e.target.id))showDupHint()});
-function editWithLines(p){
-  pmode='scan';
-  scan={stage:'review',editId:p.id,shop:p.shop,shopName:shopName(p),date:p.date,total:p.amount,lines:p.lines.map(l=>({...l})),note:p.note||''};
-  render();drawScan();$('scanbox').scrollIntoView({block:'start',behavior:'smooth'});
-}
 
 
 /* ---------- Wohnung, Haushalt, Auto ---------- */
@@ -798,7 +528,7 @@ function renderSync(){
   const b=$('syncbtn'),last=+lsGet('hb-lastbackup')||0,u=unsaved();
   b.className='syncpill '+(u?'warn':'ok');
   b.innerHTML=`<i></i>${u?(last?'Änderungen sichern':'Daten sichern'):'Gesichert · '+esc(dmy(last))}`;
-  $('note').textContent='Die Daten werden auf diesem Gerät gespeichert. Mit „Sichern“ legst du eine Kopie ab, zum Beispiel in Google Drive. Mit „Laden“ holst du sie auf ein anderes Gerät.';
+  $('note').textContent='Die Daten werden auf diesem Gerät gespeichert. Mit „Sichern“ legst du eine Kopie ab, zum Beispiel in Google Drive.';
   if($('setdlg').open)renderSettings();
 }
 function backupFile(){
@@ -812,18 +542,28 @@ function backupFile(){
 function download(f){
   const u=URL.createObjectURL(f),l=document.createElement('a');l.href=u;l.download=f.name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);
 }
+const canPick=()=>'showSaveFilePicker' in window&&window.self===window.top;
+async function savePicked(f){
+  try{
+    const h=await showSaveFilePicker({suggestedName:f.name,types:[{description:'Haushaltsbuch-Sicherung',accept:{'application/json':['.json']}}]});
+    const w=await h.createWritable();await w.write(f);await w.close();markSaved();flash('Sicherung gespeichert');
+  }catch(e){
+    if(e&&e.name==='AbortError')return;
+    download(f);markSaved();flash('Sicherung heruntergeladen');
+  }
+}
 function markSaved(){lsSet('hb-lastbackup',String(Date.now()));renderSync()}
 function renderSettings(){
-  const last=+lsGet('hb-lastbackup')||0,sh=backupFile().share;
+  const last=+lsGet('hb-lastbackup')||0,sh=backupFile().share,pk=canPick();
   let h=`<h2>Sichern und Laden</h2>
   <p>Alles wird auf diesem Gerät gespeichert, auch ohne Internet. ${last?`Zuletzt gesichert am ${esc(dmyt(last))} Uhr.`:'Noch keine Sicherung gemacht.'}${unsaved()&&last?' Seitdem gibt es Änderungen.':''}</p>
   <h3>Sichern</h3>
-  <p class="muted">${sh?'Speichert alle Daten in einer Datei. Im Menü, das sich öffnet, wählst du „Drive“ (Android) oder „In Dateien sichern“ und dort Google Drive (iPhone/iPad), am besten in einen Ordner „Haushaltsbuch“.':'Lädt alle Daten als Datei herunter. Leg sie am besten in Google Drive in einen Ordner „Haushaltsbuch“.'}</p>
-  <div class="pbtns"><button class="add" data-act="bk-save">Jetzt sichern</button>${sh?`<button class="ghost" data-act="bk-dl">Nur herunterladen</button>`:''}</div>
+  <p class="muted">${pk?'Öffnet einen Speicherdialog. Wähle dort „Drive“ (oder einen anderen Ordner), am besten einen Ordner „Haushaltsbuch“, und tippe auf „Speichern“.':sh?'Speichert alle Daten in einer Datei. Im Menü, das sich öffnet, wählst du „Drive“ (Android) oder „In Dateien sichern“ und dort Google Drive (iPhone/iPad), am besten in einen Ordner „Haushaltsbuch“.':'Lädt alle Daten als Datei herunter. Leg sie am besten in Google Drive in einen Ordner „Haushaltsbuch“.'}</p>
+  <div class="pbtns"><button class="add" data-act="bk-save">Jetzt sichern</button>${sh||pk?`<button class="ghost" data-act="bk-dl">Nur herunterladen</button>`:''}</div>
   <h3>Laden</h3>
-  <p class="muted">Wähle die neueste Sicherungsdatei, zum Beispiel aus Google Drive. Sie wird mit den Daten auf diesem Gerät zusammengeführt: Neue Einträge kommen dazu, bei Änderungen gewinnt die neuere, Gelöschtes wird auch hier gelöscht. Es geht nichts verloren, was nur auf diesem Gerät steht.</p>
+  <p class="muted">Nur nötig, wenn Daten verloren gingen oder du ein neues Gerät hast. Wähle die neueste Sicherungsdatei, zum Beispiel aus Google Drive. Sie wird mit den Daten auf diesem Gerät zusammengeführt.</p>
   <div class="pbtns"><label class="ghost camlab">Sicherung laden<input type="file" accept="application/json,.json,text/plain" id="impfile"></label></div>
-  <p class="hint">Zwei Geräte abgleichen: auf Gerät A sichern, auf Gerät B diese Datei laden und dann auf B sichern. Auf A zuletzt die neue Datei laden.</p>`;
+`;
   if(installEvt)h+=`<h3>App installieren</h3><div class="pbtns"><button class="add" data-act="install">Auf diesem Gerät installieren</button></div>`;
   else if(!matchMedia('(display-mode: standalone)').matches)h+=`<h3>App installieren</h3><p class="muted">iPhone/iPad: in Safari auf „Teilen“ und dann „Zum Home-Bildschirm“. Android: im Chrome-Menü (⋮) „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p>`;
   h+=`<div class="pbtns" style="margin-top:18px"><button class="ghost" data-act="set-close">Schließen</button></div><p class="hint">Version ${esc(window.HB_VERSION||'')}</p>`;
@@ -836,6 +576,7 @@ function syncClick(a){
   if(a==='bk-dl'){download(backupFile().f);markSaved();flash('Sicherung heruntergeladen')}
   if(a==='bk-save'){
     const {f,share}=backupFile();
+    if(canPick()){savePicked(f);return}
     if(share)navigator.share({files:[f],title:'Haushaltsbuch-Sicherung'}).then(()=>{markSaved();flash('Sicherung gespeichert')},e=>{if(e&&e.name!=='AbortError'){download(f);markSaved();flash('Sicherung heruntergeladen')}});
     else{download(f);markSaved();flash('Sicherung heruntergeladen')}
   }

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Haushaltsbuch</title>
-<meta name="description" content="Einkaufszettel, Einkäufe mit Kassenbon-Scan und Haushaltsbuch">
+<meta name="description" content="Einkaufszettel, Einkäufe und Haushaltsbuch">
 <meta name="theme-color" content="#17693a">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
@@ -140,12 +140,7 @@ ul.plist{border-left:4px solid var(--band)}
 .offer span{flex:1 1 100%;font-size:15px}
 .offer input{flex:1 1 120px;width:auto;height:44px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
 #clearbox:has(.offer){flex:1 1 100%}
-.pmodes{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--soft);border-radius:12px;padding:4px;margin-bottom:12px}
-.pmodes button{font:inherit;font-size:15px;border:0;background:none;color:var(--ink);border-radius:9px;min-height:44px;cursor:pointer}
-.pmodes button[aria-current=true]{background:var(--band);color:#fff;font-weight:700}
 .muted{color:var(--mute);font-size:15px}
-#scanbox h2{font-size:19px;margin:0 0 10px}
-.scanbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .camlab{display:inline-flex;align-items:center;justify-content:center;position:relative;overflow:hidden;min-height:48px;cursor:pointer}
 .camlab input{position:absolute;inset:0;opacity:0;cursor:pointer;height:100%}
 .busy{display:flex;gap:14px;align-items:flex-start}
@@ -231,12 +226,6 @@ dialog#setdlg::backdrop{background:rgba(0,0,0,.45)}
 #setbody h3{font-size:16px;margin:22px 0 6px}
 #setbody p{margin:6px 0}
 .linkbtn{display:inline-flex;align-items:center;text-decoration:none}
-.dupbox{background:color-mix(in srgb,#f2b705 18%,var(--paper));border:1px solid color-mix(in srgb,#f2b705 55%,transparent);border-radius:12px;padding:10px 14px;margin:12px 0}
-.dupbox p{margin:4px 0}
-.ocrraw{margin:0 0 12px;font-size:14px;color:var(--mute)}
-.ocrraw summary{cursor:pointer;min-height:40px;display:flex;align-items:center}
-.ocrraw img{max-height:420px;border-radius:8px;border:1px solid var(--line);display:block;margin:6px 0}
-.ocrraw pre{white-space:pre-wrap;font-size:12px;background:var(--paper);border-radius:8px;padding:8px;max-height:300px;overflow:auto}
 li.flashrow{animation:flashrow 2s ease-out}
 @keyframes flashrow{0%,40%{background:color-mix(in srgb,#f2b705 35%,transparent)}100%{background:transparent}}
 </style>
@@ -276,7 +265,6 @@ li.flashrow{animation:flashrow 2s ease-out}
     <details id="more"><summary>Weitere Aktionen ▾</summary><div id="morebody"></div></details>
     </div>
     <div id="vpurch" hidden>
-      <nav class="pmodes" id="pmodes" aria-label="Art der Eingabe"><button type="button" data-pmode="manual">Manuell eingeben</button><button type="button" data-pmode="scan">Kassenbon scannen</button></nav>
       <form id="pform" class="card" autocomplete="off">
         <h2 id="pftitle">Einkauf erfassen</h2>
         <div class="pgrid">
@@ -289,7 +277,6 @@ li.flashrow{animation:flashrow 2s ease-out}
         <div class="pbtns"><button class="add" type="submit" id="psave">Einkauf speichern</button><button type="button" class="ghost" id="pcancel" hidden>Abbrechen</button></div>
         <p class="perr" id="perr" role="alert"></p>
       </form>
-      <div id="scanbox" class="card" hidden></div>
       <div class="mnav"><button type="button" class="ghost" data-act="pm" data-d="-1" aria-label="Voriger Monat">‹</button><b id="pmlabel"></b><button type="button" class="ghost" data-act="pm" data-d="1" aria-label="Nächster Monat">›</button></div>
       <div id="psum"></div>
       <div id="plist"></div>
