@@ -125,7 +125,8 @@ function renderShops(){
 function renderMore(done){
   if(document.activeElement&&['rn','nc'].includes(document.activeElement.id))return;
   const s=shop();if(!s){$('morebody').innerHTML='';return}
-  let h=`<div class="mrow"><label for="rn">Geschäft umbenennen</label><div class="confirm"><input id="rn" value="${esc(s.name)}" maxlength="30" enterkeyhint="done"><button class="ghost" data-act="rename">Speichern</button></div></div>`;
+  let h=`<div class="mrow"><label>Artikelliste von ${esc(s.name)}</label><p>Sichert diese Liste als Datei, zum Beispiel in Google Drive, oder lädt eine gesicherte Liste in ${esc(s.name)}. Vorhandene Artikel bleiben, nur fehlende kommen dazu.</p><div class="confirm"><button class="ghost" data-act="list-save">Liste sichern</button><button class="ghost" data-act="list-load">Liste laden</button></div></div>`;
+  h+=`<div class="mrow"><label for="rn">Geschäft umbenennen</label><div class="confirm"><input id="rn" value="${esc(s.name)}" maxlength="30" enterkeyhint="done"><button class="ghost" data-act="rename">Speichern</button></div></div>`;
   if(shops.length>1)h+=shopConfirm
     ?`<div class="mrow confirm"><span>${esc(s.name)} mit seiner ganzen Liste entfernen?</span><button class="ghost warn" data-act="delshop-yes">Ja, entfernen</button><button class="ghost" data-act="delshop-no">Abbrechen</button></div>`
     :`<div class="mrow"><button class="ghost warn" data-act="delshop">${esc(s.name)} entfernen</button></div>`;
@@ -606,7 +607,7 @@ function renderSettings(){
   <div class="pbtns"><button class="add" data-act="bk-save">Jetzt sichern</button>${sh||pk?`<button class="ghost" data-act="bk-dl">Nur herunterladen</button>`:''}</div>
   <h3>Laden</h3>
   <p class="muted">Nur nötig, wenn Daten verloren gingen oder du ein neues Gerät hast. Wähle die neueste Sicherungsdatei, zum Beispiel aus Google Drive. Sie wird mit den Daten auf diesem Gerät zusammengeführt.</p>
-  <div class="pbtns"><label class="ghost camlab">Sicherung laden<input type="file" id="impfile"></label></div>
+  <div class="pbtns"><button class="ghost" data-act="bk-load">Sicherung laden</button></div><p class="hint">Hier kannst du auch eine einzelne Artikelliste laden. Sie kommt in das Geschäft mit gleichem Namen.</p>
 `;
   if(installEvt)h+=`<h3>App installieren</h3><div class="pbtns"><button class="add" data-act="install">Auf diesem Gerät installieren</button></div>`;
   else if(!matchMedia('(display-mode: standalone)').matches)h+=`<h3>App installieren</h3><p class="muted">iPhone/iPad: in Safari auf „Teilen“ und dann „Zum Home-Bildschirm“. Android: im Chrome-Menü (⋮) „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p>`;
@@ -618,6 +619,9 @@ function syncClick(a){
   if(a==='set-close')$('setdlg').close();
   if(a==='install'&&installEvt){installEvt.prompt();installEvt=null;renderSettings()}
   if(a==='bk-dl'){download(backupFile().f);markSaved();flash('Sicherung heruntergeladen')}
+  if(a==='bk-load'){importMode='all';$('impfile').click()}
+  if(a==='list-load'){importMode='list';$('impfile').click()}
+  if(a==='list-save'){const s=shop();if(s)saveAny(listFile(s),'Liste von '+s.name,false)}
   if(a==='bk-save'){
     const {f,share}=backupFile();
     if(canPick()){savePicked(f);return}
@@ -626,11 +630,104 @@ function syncClick(a){
   }
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)syncClick(b.dataset.act)});
-document.addEventListener('change',async e=>{
-  if(e.target.id!=='impfile')return;const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
-  try{const j=JSON.parse(await f.text());if(!j||!j.cols)throw 0;const m=Store.merge(j);loadAll();render();renderSync();
-    flash(m.local?'Sicherung geladen und zusammengeführt':'Alles war schon aktuell')}
-  catch(err){flash('Diese Datei ist keine Sicherung vom Haushaltsbuch ('+(f.name||'ohne Name')+').')}
+/* ---------- Laden: ganze Sicherung oder einzelne Artikelliste ---------- */
+let importMode='all';
+const nrm=s=>String(s||'').trim().toLowerCase();
+function fileFrom(txt,name){
+  for(const type of ['application/json','text/plain']){const f=new File([txt],name,{type});if(navigator.canShare&&navigator.canShare({files:[f]}))return {f,share:true}}
+  return {f:new File([txt],name,{type:'application/json'}),share:false};
+}
+/* Speichern: Speicherdialog, sonst Teilen-Menü, sonst Download */
+function saveAny({f,share},what,isBackup){
+  const ok=m=>{if(isBackup)markSaved();flash(m)};
+  if(canPick()){
+    (async()=>{try{const h=await showSaveFilePicker({suggestedName:f.name,types:[{description:what,accept:{'application/json':['.json']}}]});const w=await h.createWritable();await w.write(f);await w.close();ok(what+' gespeichert')}
+      catch(e){if(e&&e.name==='AbortError')return;download(f);ok(what+' heruntergeladen')}})();return;
+  }
+  if(share){navigator.share({files:[f],title:what}).then(()=>ok(what+' gespeichert'),e=>{if(e&&e.name!=='AbortError'){download(f);ok(what+' heruntergeladen')}});return}
+  download(f);ok(what+' heruntergeladen');
+}
+function listFile(s){
+  const its=items.filter(x=>x.shop===s.id).sort((a,b)=>String(a.name).localeCompare(String(b.name),'de')).map(x=>({name:x.name,qty:x.qty||'',cat:x.cat}));
+  const used=new Set(its.map(x=>x.cat));
+  const txt=JSON.stringify({type:'hb-liste',v:1,shop:s.name,date:today(),items:its,cats:customCats.filter(c=>used.has(c.k))},null,1);
+  const slug=nrm(s.name).replace(/[^a-z0-9äöüß]+/g,'-').replace(/^-+|-+$/g,'')||'liste';
+  return fileFrom(txt,`einkaufsliste-${slug}.json`);
+}
+/* eine Artikelliste in ein Geschäft laden: fehlende Artikel kommen dazu, vorhandene bleiben */
+function importList(j,target){
+  let s=target;
+  if(!s){s=shops.find(x=>nrm(x.name)===nrm(j.shop));
+    if(!s){s={id:'s'+newId(),name:String(j.shop||'Geladene Liste').slice(0,30)};Store.setMeta('shops',[...shops,s])}}
+  const catMap={};const add=[];
+  for(const c of Array.isArray(j.cats)?j.cats:[]){
+    if(!c||!c.k)continue;
+    const same=CATS.find(x=>x.k===c.k)||CATS.find(x=>nrm(x.n)===nrm(c.n));
+    if(same)catMap[c.k]=same.k;else add.push({k:c.k,n:String(c.n||'Eigene Kategorie').slice(0,30)});
+  }
+  if(add.length)Store.setMeta('cats',[...customCats,...add]);
+  const have=new Set(items.filter(x=>x.shop===s.id).map(x=>nrm(x.name)));
+  let n=0,skip=0;
+  for(const x of Array.isArray(j.items)?j.items:[]){
+    const name=String(x&&x.name||'').trim().slice(0,60);if(!name)continue;
+    if(have.has(nrm(name))){skip++;continue}
+    have.add(nrm(name));
+    const cat=catMap[x.cat]||x.cat;
+    Store.put('items',{id:newId(),shop:s.id,name,qty:String(x.qty||'').slice(0,20),cat:CMAP[cat]||add.some(c=>c.k===cat)?cat:guess(name),done:false,t:Date.now()});n++;
+  }
+  pick(s.id);if(view!=='zettel')setView('zettel');
+  return `${n} Artikel in ${s.name} geladen`+(skip?`, ${skip} waren schon da`:'');
+}
+/* ganze Sicherung zusammenführen. Geschäfte, Kategorien und Arten werden vereinigt,
+   gleichnamige Geschäfte zusammengelegt, damit keine Artikel unsichtbar werden. */
+function importBackup(j){
+  const before=shops.slice(),beforeCats=customCats.slice(),beforeKinds=JSON.parse(JSON.stringify(kindsCustom||{}));
+  const rs=j.meta&&j.meta.shops&&Array.isArray(j.meta.shops.v)?j.meta.shops.v.filter(x=>x&&x.id):[];
+  const map={};
+  for(const r of rs){if(before.some(x=>x.id===r.id))continue;const l=before.find(x=>nrm(x.name)===nrm(r.name));if(l)map[r.id]=l.id}
+  for(const c of ['items','purchases'])for(const x of Object.values(j.cols[c]||{}))if(x&&map[x.shop])x.shop=map[x.shop];
+  const nItems=Object.values(j.cols.items||{}).filter(x=>x&&!x._del).length;
+  const m=Store.merge(j);
+  loadAll();
+  /* Geschäfte vereinigen */
+  const list=shops.slice();let ch=false;
+  for(const s of [...before,...rs]){
+    if(map[s.id]||list.some(x=>x.id===s.id))continue;
+    if(!items.some(i=>i.shop===s.id))continue;
+    const twin=list.find(x=>nrm(x.name)===nrm(s.name));
+    if(twin){for(const i of items.filter(i=>i.shop===s.id))Store.put('items',{...i,shop:twin.id});continue}
+    list.push({id:s.id,name:s.name});ch=true;
+  }
+  /* Artikel ohne bekanntes Geschäft sichtbar machen */
+  const lost=items.filter(i=>!list.some(s=>s.id===i.shop));
+  if(lost.length){const s={id:'s'+newId(),name:'Ohne Geschäft'};list.push(s);ch=true;for(const i of lost)Store.put('items',{...i,shop:s.id})}
+  if(ch)Store.setMeta('shops',list);
+  /* Kategorien und Arten vereinigen */
+  const rc=j.meta&&j.meta.cats&&Array.isArray(j.meta.cats.v)?j.meta.cats.v:[];
+  const cl=customCats.slice();let cc=false;
+  for(const c of [...beforeCats,...rc])if(c&&c.k&&!cl.some(x=>x.k===c.k)){cl.push(c);cc=true}
+  if(cc)Store.setMeta('cats',cl);
+  const rk=j.meta&&j.meta.kinds&&j.meta.kinds.v||{};const kl=JSON.parse(JSON.stringify(kindsCustom||{}));let kc=false;
+  for(const src of [beforeKinds,rk])for(const [a,arr] of Object.entries(src||{}))if(Array.isArray(arr)){if(!Array.isArray(kl[a]))kl[a]=[];for(const k of arr)if(!kl[a].includes(k)){kl[a].push(k);kc=true}}
+  if(kc)Store.setMeta('kinds',kl);
+  loadAll();render();renderSync();
+  const nShops=new Set(Object.values(j.cols.items||{}).filter(x=>x&&!x._del).map(x=>x.shop)).size;
+  return m.local||ch||cc||kc?`Sicherung geladen: ${nItems} Artikel aus ${nShops} Geschäft${nShops===1?'':'en'}`:'Alles war schon aktuell';
+}
+$('impfile').addEventListener('change',async e=>{
+  const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
+  let j=null;
+  try{j=JSON.parse((await f.text()).replace(/^﻿/,''))}catch(err){}
+  try{
+    if(j&&j.type==='hb-liste'){const msg=importList(j,importMode==='list'?shop():null);$('setdlg').open&&$('setdlg').close();flash(msg);return}
+    if(j&&j.cols&&typeof j.cols==='object'){
+      if(importMode==='list'){/* ganze Sicherung im Zettel gewählt: nur die Artikel dieses Geschäfts holen */
+        const rs=j.meta&&j.meta.shops&&j.meta.shops.v||[];const s=shop();const r=rs.find(x=>nrm(x.name)===nrm(s.name));
+        const its=Object.values(j.cols.items||{}).filter(x=>x&&!x._del&&(r?x.shop===r.id:true));
+        flash(importList({items:its,cats:j.meta&&j.meta.cats&&j.meta.cats.v||[]},s));return}
+      const msg=importBackup(j);$('setdlg').open&&$('setdlg').close();flash(msg);return}
+    throw 0;
+  }catch(err){flash('Diese Datei ist keine Sicherung vom Haushaltsbuch ('+(f.name||'ohne Name')+').')}
 });
 $('setdlg').addEventListener('click',e=>{if(e.target===$('setdlg'))$('setdlg').close()});
 
