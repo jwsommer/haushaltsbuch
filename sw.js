@@ -13,6 +13,8 @@ self.addEventListener('activate',e=>{
 self.addEventListener('fetch',e=>{
   const req=e.request;if(req.method!=='GET')return;
   const url=new URL(req.url);
+  /* das Drive-Tool unter drive/ hat nichts mit dem Haushaltsbuch-Speicher zu tun */
+  if(url.href.startsWith(new URL('drive/',self.registration.scope).href))return;
   if(url.origin===location.origin){
     /* erst Netz (für Updates), ohne Netz aus dem Zwischenspeicher */
     e.respondWith((async()=>{

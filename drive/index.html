@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Drive-Ordner laden</title>
+<meta name="description" content="Google-Drive-Ordner in den Speicher des Tablets herunterladen">
+<meta name="theme-color" content="#1d4f91">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f141b);--paper:light-dark(#ffffff,#161d27);--band:light-dark(#1d4f91,#163c6e);--ink:light-dark(#18202b,#e8eef6);--mute:light-dark(#5b6777,#9fb0c4);--line:light-dark(#e1e7ef,#273343);--soft:light-dark(#f2f5f9,#1c2532);--red:light-dark(#c8371f,#ff7a63);--ok:light-dark(#17693a,#7fd39b);--accent:#ffd666;--focus:#f2b705}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+.gut{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:760px;margin:0 auto}
+header{background:var(--band);color:#fff;padding-top:calc(env(safe-area-inset-top,0px) + 26px);padding-bottom:22px}
+h1{font-weight:800;font-size:clamp(30px,6.5vw,42px);line-height:1.05;letter-spacing:-.02em;margin:0}
+header p{margin:8px 0 0;opacity:.9}
+.who{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;font-size:15px}
+.who button{font:inherit;font-size:14px;border:1.5px solid rgba(255,255,255,.6);background:transparent;color:#fff;border-radius:10px;padding:0 12px;min-height:38px;cursor:pointer}
+main{padding-block:18px 48px}
+section{margin-bottom:22px}
+h2{font-size:21px;font-weight:700;margin:0 0 10px}
+[hidden]{display:none!important}
+.card{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--paper)}
+input[type=text]{font:inherit;font-size:16px;height:48px;border-radius:10px;border:1px solid var(--line);padding:0 12px;background:var(--soft);color:var(--ink);width:100%}
+input:focus,button:focus-visible,select:focus{outline:3px solid var(--focus);outline-offset:1px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.btn{font:inherit;font-size:16px;font-weight:700;border:0;background:var(--band);color:#fff;border-radius:10px;padding:0 18px;min-height:48px;cursor:pointer}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.big{width:100%;min-height:56px;font-size:18px}
+.ghost{font:inherit;font-size:15px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:10px;padding:0 14px;min-height:44px;cursor:pointer}
+.ghost:hover{background:var(--soft)}
+.danger{color:var(--red)}
+.mute{color:var(--mute);font-size:14px}
+ol.steps{padding-left:22px;margin:0 0 14px}
+ol.steps li{margin-bottom:8px}
+code{background:var(--soft);border-radius:6px;padding:1px 6px;font-size:14px;word-break:break-all}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{font:inherit;font-size:15px;font-weight:500;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:10px;padding:0 14px;min-height:42px;cursor:pointer}
+.tabs button[aria-current=true]{background:var(--band);color:#fff;border-color:var(--band);font-weight:700}
+.crumbs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:10px;font-size:15px}
+.crumbs button{font:inherit;border:0;background:none;color:light-dark(#1d4f91,#8fb8ef);padding:4px 2px;cursor:pointer;text-decoration:underline}
+.crumbs span{color:var(--mute)}
+ul.list{list-style:none;margin:0 0 12px;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;max-height:52vh;overflow-y:auto}
+ul.list li+li{border-top:1px solid var(--line)}
+ul.list button{display:flex;gap:12px;align-items:center;width:100%;text-align:left;font:inherit;border:0;background:var(--paper);color:var(--ink);padding:12px 14px;min-height:52px;cursor:pointer}
+ul.list button:hover{background:var(--soft)}
+ul.list .ic{flex:none;width:26px;height:20px;border-radius:4px;background:var(--accent);position:relative}
+ul.list .ic.drive{background:#8fb8ef}
+ul.list .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ul.list .empty{padding:14px;color:var(--mute)}
+.opt{display:flex;flex-direction:column;gap:10px;margin:14px 0}
+.opt label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.opt input{width:20px;height:20px;margin-top:3px;accent-color:var(--band);flex:none}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
+.stat{background:var(--soft);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font-size:22px;font-weight:700}
+.stat span{font-size:14px;color:var(--mute)}
+.prog{height:12px;border-radius:6px;background:var(--soft);overflow:hidden;margin:10px 0}
+.prog i{display:block;height:100%;width:0;background:var(--band);transition:width .3s}
+.cur{font-size:14px;color:var(--mute);min-height:42px;overflow:hidden}
+.cur div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msg{border-radius:12px;padding:12px 14px;margin:10px 0;background:var(--soft)}
+.msg.err{background:light-dark(#fde8e4,#3a1c17);color:var(--red)}
+.msg.ok{background:light-dark(#e3f4e9,#16301f);color:var(--ok)}
+details{margin-top:10px}
+details ul{font-size:14px;padding-left:20px;max-height:40vh;overflow:auto}
+footer{font-size:13px;color:var(--mute);padding-bottom:30px}
+footer button{font:inherit;border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0}
+</style>
+</head>
+<body>
+<header class="gut"><div class="wrap">
+  <h1>Drive-Ordner laden</h1>
+  <p>Ganze Ordner aus Google Drive auf das Tablet herunterladen, mit allen Unterordnern.</p>
+  <div class="who" id="who" hidden><span id="whoTxt">Angemeldet</span><button id="logout" type="button">Abmelden</button></div>
+</div></header>
+
+<main class="gut"><div class="wrap">
+
+<!-- 1. Einrichtung (nur einmal) -->
+<section id="setup" hidden>
+  <h2>Einmalige Einrichtung</h2>
+  <div class="card">
+    <p>Damit das Tool auf dein Google Drive zugreifen darf, brauchst du eine eigene <b>Client-ID</b> von Google. Das geht am besten am Computer und dauert etwa 10 Minuten:</p>
+    <ol class="steps">
+      <li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> öffnen und ein neues Projekt anlegen (Name z. B. „Drive laden“).</li>
+      <li>Unter <b>APIs &amp; Dienste → Bibliothek</b> die <b>Google Drive API</b> suchen und <b>Aktivieren</b>.</li>
+      <li>Unter <b>Google Auth Platform</b> (bzw. „OAuth-Zustimmungsbildschirm“) auf <b>Jetzt starten</b>: App-Name eingeben, deine E-Mail angeben, Zielgruppe <b>Extern</b>.</li>
+      <li>Dort unter <b>Zielgruppe → Testnutzer</b> deine eigene Google-Adresse hinzufügen.</li>
+      <li>Unter <b>Clients → Client erstellen</b>: Typ <b>Webanwendung</b>, bei <b>Autorisierte JavaScript-Quellen</b> eintragen: <code id="origin"></code></li>
+      <li>Die angezeigte <b>Client-ID</b> (endet auf <code>.apps.googleusercontent.com</code>) kopieren und hier einfügen.</li>
+    </ol>
+    <p class="mute">Beim ersten Anmelden zeigt Google den Hinweis „Google hat diese App nicht überprüft“. Das ist bei eigenen Apps normal: <b>Weiter</b> antippen. Das Tool liest nur, es ändert oder löscht nichts in deinem Drive.</p>
+    <div class="row">
+      <input type="text" id="cid" placeholder="123…apps.googleusercontent.com" autocomplete="off" spellcheck="false">
+      <button class="btn" id="saveCid" type="button">Speichern</button>
+    </div>
+  </div>
+</section>
+
+<!-- 2. Anmelden -->
+<section id="login" hidden>
+  <h2>Anmelden</h2>
+  <div class="card">
+    <p>Melde dich mit dem Google-Konto an, in dessen Drive die Ordner liegen.</p>
+    <button class="btn big" id="signin" type="button">Mit Google anmelden</button>
+  </div>
+</section>
+
+<!-- 3. Ordner wählen -->
+<section id="pick" hidden>
+  <h2>Ordner wählen</h2>
+  <div class="tabs">
+    <button type="button" data-tab="browse" aria-current="true">Durchsuchen</button>
+    <button type="button" data-tab="link" aria-current="false">Link einfügen</button>
+  </div>
+  <div id="tabBrowse">
+    <div class="crumbs" id="crumbs"></div>
+    <ul class="list" id="folders"></ul>
+    <button class="btn big" id="takeHere" type="button">Diesen Ordner herunterladen</button>
+  </div>
+  <div id="tabLink" hidden>
+    <p class="mute">In der Drive-App beim Ordner <b>⋮ → Link kopieren</b> (bzw. „Teilen → Link kopieren“) und hier einfügen.</p>
+    <div class="row">
+      <input type="text" id="link" placeholder="https://drive.google.com/drive/folders/…" autocomplete="off" spellcheck="false">
+      <button class="btn" id="takeLink" type="button">Weiter</button>
+    </div>
+  </div>
+</section>
+
+<!-- 4. Übersicht und Optionen -->
+<section id="plan" hidden>
+  <h2 id="planTitle">Ordner</h2>
+  <div class="card">
+    <div id="scanInfo" class="mute">Ordner wird durchsucht …</div>
+    <div class="stats" id="planStats" hidden></div>
+    <div id="planBody" hidden>
+      <div class="opt" id="optFmt">
+        <b>Google-Dokumente, -Tabellen und -Präsentationen speichern als</b>
+        <label><input type="radio" name="fmt" value="office" checked><span>Word, Excel, PowerPoint (bearbeitbar)</span></label>
+        <label><input type="radio" name="fmt" value="pdf"><span>PDF</span></label>
+      </div>
+      <div class="opt" id="optDir">
+        <b>Speicherort</b>
+        <span class="mute" id="targetHint"></span>
+        <label id="skipLbl"><input type="checkbox" id="skipExisting" checked><span>Dateien überspringen, die dort schon vorhanden sind (zum Fortsetzen eines abgebrochenen Downloads)</span></label>
+      </div>
+      <div class="row" style="grid-template-columns:1fr auto">
+        <button class="btn big" id="start" type="button">Herunterladen</button>
+        <button class="ghost" id="back" type="button">Zurück</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 5. Laufender Download -->
+<section id="run" hidden>
+  <h2 id="runTitle">Wird heruntergeladen …</h2>
+  <div class="card">
+    <div class="prog"><i id="bar"></i></div>
+    <div class="stats" id="runStats"></div>
+    <div class="cur" id="cur"></div>
+    <div class="msg" id="relogin" hidden>
+      Die Google-Anmeldung ist abgelaufen (sie gilt jeweils eine Stunde).<br>
+      <button class="btn" id="reloginBtn" type="button" style="margin-top:8px">Anmeldung erneuern und weitermachen</button>
+    </div>
+    <p class="mute">Lass das Tool geöffnet, bis es fertig ist. Der Bildschirm bleibt dabei an.</p>
+    <button class="ghost danger" id="cancel" type="button">Abbrechen</button>
+  </div>
+</section>
+
+<!-- 6. Ergebnis -->
+<section id="done" hidden>
+  <h2>Fertig</h2>
+  <div class="card">
+    <div id="doneMsg"></div>
+    <div class="stats" id="doneStats"></div>
+    <details id="errBox" hidden><summary>Fehler anzeigen</summary><ul id="errList"></ul></details>
+    <details id="skipBox" hidden><summary>Nicht herunterladbare Dateien anzeigen</summary><ul id="skipList"></ul></details>
+    <p><button class="btn" id="again" type="button">Weiteren Ordner laden</button></p>
+  </div>
+</section>
+
+<div id="err" class="msg err" hidden></div>
+
+<footer><span id="ver"></span> · <button id="resetCid" type="button">Client-ID ändern</button></footer>
+</div></main>
+<script src="drive.js"></script>
+</body>
+</html>
