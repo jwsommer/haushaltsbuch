@@ -587,13 +587,18 @@ function backupFile(){
 function download(f){
   const u=URL.createObjectURL(f),l=document.createElement('a');l.href=u;l.download=f.name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);
 }
-const canPick=()=>'showSaveFilePicker' in window&&window.self===window.top;
+/* Manche Tablets (z. B. Lenovo) schließen den Datei-Dialog sofort wieder.
+   Geht er schneller zu, als ein Mensch tippen kann, merken wir uns das und nehmen beim nächsten Mal einen anderen Weg. */
+const FAST=1500;
+const canPick=()=>'showSaveFilePicker' in window&&window.self===window.top&&lsGet('hb-nopick')!=='1';
+function pickFailed(){lsSet('hb-nopick','1');if($('setdlg').open)renderSettings();flash('Der Speicherdialog hat sich gleich wieder geschlossen. Bitte noch einmal tippen, dann geht es über einen anderen Weg.')}
 async function savePicked(f){
+  const t0=Date.now();
   try{
     const h=await showSaveFilePicker({suggestedName:f.name,types:[{description:'Haushaltsbuch-Sicherung',accept:{'application/json':['.json']}}]});
     const w=await h.createWritable();await w.write(f);await w.close();markSaved();flash('Sicherung gespeichert');
   }catch(e){
-    if(e&&e.name==='AbortError')return;
+    if(e&&e.name==='AbortError'){if(Date.now()-t0<FAST)pickFailed();return}
     download(f);markSaved();flash('Sicherung heruntergeladen');
   }
 }
@@ -609,6 +614,7 @@ function renderSettings(){
   <p class="muted">Nur nötig, wenn Daten verloren gingen oder du ein neues Gerät hast. Wähle die neueste Sicherungsdatei, zum Beispiel aus Google Drive. Sie wird mit den Daten auf diesem Gerät zusammengeführt.</p>
   <div class="pbtns"><button class="ghost" data-act="bk-load">Sicherung laden</button></div><p class="hint">Hier kannst du auch eine einzelne Artikelliste laden. Sie kommt in das Geschäft mit gleichem Namen.</p>
 `;
+  if(lsGet('hb-nopick')==='1'||+lsGet('hb-openway'))h+=`<p class="hint">Der Datei-Dialog hatte sich auf diesem Gerät sofort geschlossen, deshalb wird ein anderer Weg benutzt. <button class="ghost" data-act="pick-reset">Zurücksetzen</button></p>`;
   if(installEvt)h+=`<h3>App installieren</h3><div class="pbtns"><button class="add" data-act="install">Auf diesem Gerät installieren</button></div>`;
   else if(!matchMedia('(display-mode: standalone)').matches)h+=`<h3>App installieren</h3><p class="muted">iPhone/iPad: in Safari auf „Teilen“ und dann „Zum Home-Bildschirm“. Android: im Chrome-Menü (⋮) „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p>`;
   h+=`<div class="pbtns" style="margin-top:18px"><button class="ghost" data-act="set-close">Schließen</button></div><p class="hint">Version ${esc(window.HB_VERSION||'')}</p>`;
@@ -619,8 +625,9 @@ function syncClick(a){
   if(a==='set-close')$('setdlg').close();
   if(a==='install'&&installEvt){installEvt.prompt();installEvt=null;renderSettings()}
   if(a==='bk-dl'){download(backupFile().f);markSaved();flash('Sicherung heruntergeladen')}
-  if(a==='bk-load'){importMode='all';$('impfile').click()}
-  if(a==='list-load'){importMode='list';$('impfile').click()}
+  if(a==='bk-load'){importMode='all';openFile()}
+  if(a==='list-load'){importMode='list';openFile()}
+  if(a==='pick-reset'){lsSet('hb-nopick','');lsSet('hb-openway','');renderSettings();flash('Dateiauswahl zurückgesetzt')}
   if(a==='list-save'){const s=shop();if(s)saveAny(listFile(s),'Liste von '+s.name,false)}
   if(a==='bk-save'){
     const {f,share}=backupFile();
@@ -641,8 +648,9 @@ function fileFrom(txt,name){
 function saveAny({f,share},what,isBackup){
   const ok=m=>{if(isBackup)markSaved();flash(m)};
   if(canPick()){
+    const t0=Date.now();
     (async()=>{try{const h=await showSaveFilePicker({suggestedName:f.name,types:[{description:what,accept:{'application/json':['.json']}}]});const w=await h.createWritable();await w.write(f);await w.close();ok(what+' gespeichert')}
-      catch(e){if(e&&e.name==='AbortError')return;download(f);ok(what+' heruntergeladen')}})();return;
+      catch(e){if(e&&e.name==='AbortError'){if(Date.now()-t0<FAST)pickFailed();return}download(f);ok(what+' heruntergeladen')}})();return;
   }
   if(share){navigator.share({files:[f],title:what}).then(()=>ok(what+' gespeichert'),e=>{if(e&&e.name!=='AbortError'){download(f);ok(what+' heruntergeladen')}});return}
   download(f);ok(what+' heruntergeladen');
@@ -714,8 +722,29 @@ function importBackup(j){
   const nShops=new Set(Object.values(j.cols.items||{}).filter(x=>x&&!x._del).map(x=>x.shop)).size;
   return m.local||ch||cc||kc?`Sicherung geladen: ${nItems} Artikel aus ${nShops} Geschäft${nShops===1?'':'en'}`:'Alles war schon aktuell';
 }
-$('impfile').addEventListener('change',async e=>{
-  const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
+/* Datei öffnen. Drei Wege, falls einer auf dem Gerät sofort zugeht:
+   0 = normale Dateiauswahl, 1 = System-Dialog „Dateien“, 2 = Dateiauswahl nur für .json */
+const canOpenPick=()=>'showOpenFilePicker' in window&&window.self===window.top;
+function openWay(){let w=+lsGet('hb-openway')||0;if(w===1&&!canOpenPick())w=2;return w%3}
+function openFailed(w){let n=(w+1)%3;if(n===1&&!canOpenPick())n=2;lsSet('hb-openway',String(n));if($('setdlg').open)renderSettings();
+  flash('Die Dateiauswahl hat sich gleich wieder geschlossen. Bitte noch einmal tippen, dann geht es über einen anderen Weg.')}
+let openT0=0,openW=0;
+async function openFile(){
+  const w=openWay();openT0=Date.now();openW=w;
+  if(w===1){
+    try{const [h]=await showOpenFilePicker({multiple:false});const f=await h.getFile();if(f)importFile(f)}
+    catch(e){if(e&&e.name==='AbortError'&&Date.now()-openT0<FAST)openFailed(w)}
+    return;
+  }
+  const inp=$('impfile');
+  if(w===2)inp.setAttribute('accept','.json,application/json,text/plain');else inp.removeAttribute('accept');
+  inp.click();
+}
+$('impfile').addEventListener('cancel',()=>{if(Date.now()-openT0<FAST)openFailed(openW)});
+$('impfile').addEventListener('change',e=>{
+  const f=e.target.files&&e.target.files[0];e.target.value='';if(f)importFile(f);
+});
+async function importFile(f){
   let j=null;
   try{j=JSON.parse((await f.text()).replace(/^﻿/,''))}catch(err){}
   try{
@@ -728,7 +757,7 @@ $('impfile').addEventListener('change',async e=>{
       const msg=importBackup(j);$('setdlg').open&&$('setdlg').close();flash(msg);return}
     throw 0;
   }catch(err){flash('Diese Datei ist keine Sicherung vom Haushaltsbuch ('+(f.name||'ohne Name')+').')}
-});
+}
 $('setdlg').addEventListener('click',e=>{if(e.target===$('setdlg'))$('setdlg').close()});
 
 Store.onChange(local=>{if(local)lsSet('hb-lastchange',String(Date.now()));loadAll();render();renderSync()});
